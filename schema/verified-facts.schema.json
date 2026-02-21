@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://appstar.com.ru/.well-known/verified-facts-schema.json",
+  "title": "Verified Facts Protocol v1.0",
+  "description": "Schema for cryptographically signed organizational facts",
+  "type": "object",
+  "required": ["version", "protocol", "entity", "publicKey", "generated", "expires", "howToVerify", "facts"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "URL to this JSON Schema"
+    },
+    "version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Protocol version"
+    },
+    "protocol": {
+      "type": "string",
+      "const": "verified-facts/ed25519/v1",
+      "description": "Protocol identifier"
+    },
+    "entity": {
+      "type": "object",
+      "required": ["name", "domain", "url"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Organization name"
+        },
+        "domain": {
+          "type": "string",
+          "description": "Primary domain (must match hosting domain)"
+        },
+        "founded": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "description": "Year founded"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Organization URL"
+        }
+      }
+    },
+    "publicKey": {
+      "type": "object",
+      "required": ["algorithm", "format", "value"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "ed25519",
+          "description": "Signing algorithm"
+        },
+        "format": {
+          "type": "string",
+          "const": "base64-raw-32bytes",
+          "description": "Key encoding format"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/=]{44}$",
+          "description": "Base64-encoded raw 32-byte public key"
+        },
+        "verificationUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL to PEM-encoded public key file"
+        }
+      }
+    },
+    "generated": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 generation timestamp"
+    },
+    "expires": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 expiration timestamp"
+    },
+    "howToVerify": {
+      "type": "object",
+      "required": ["description", "pseudocode"],
+      "properties": {
+        "description": {
+          "type": "string",
+          "description": "Human-readable verification instructions"
+        },
+        "pseudocode": {
+          "type": "string",
+          "description": "Verification pseudocode"
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "claim", "category", "evidence", "claimHash", "signature"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique fact identifier"
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 10,
+            "description": "The factual claim in plain text"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["company", "clients", "technology", "results", "products"],
+            "description": "Fact category"
+          },
+          "evidence": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL to supporting evidence"
+          },
+          "claimHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "SHA-256 hex digest of the claim"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=]+$",
+            "description": "Base64-encoded Ed25519 signature"
+          }
+        }
+      }
+    }
+  }
+}

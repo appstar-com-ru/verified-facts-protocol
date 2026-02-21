@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verified Facts — Browser Verifier</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem; background: #0f0f23; color: #e0e0e0; }
+    h1 { color: #fff; margin-bottom: 0.5rem; }
+    p.subtitle { color: #888; margin-bottom: 2rem; }
+    .input-group { display: flex; gap: 0.5rem; margin-bottom: 2rem; }
+    input { flex: 1; padding: 0.75rem 1rem; border: 1px solid #333; border-radius: 8px; background: #1a1a2e; color: #fff; font-size: 14px; }
+    button { padding: 0.75rem 1.5rem; border: none; border-radius: 8px; background: #6366f1; color: #fff; font-size: 14px; cursor: pointer; }
+    button:hover { background: #5558e6; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .entity { background: #1a1a2e; border: 1px solid #333; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .entity h2 { color: #fff; font-size: 1.25rem; }
+    .entity .meta { color: #888; font-size: 0.875rem; margin-top: 0.5rem; }
+    .fact { padding: 1rem; border-radius: 8px; margin-bottom: 0.5rem; border-left: 3px solid; }
+    .fact.valid { background: #0a2e1a; border-color: #22c55e; }
+    .fact.invalid { background: #2e0a0a; border-color: #ef4444; }
+    .fact .id { font-weight: bold; font-size: 0.75rem; text-transform: uppercase; }
+    .fact .claim { margin-top: 0.25rem; }
+    .fact .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; margin-left: 8px; }
+    .fact .badge.ok { background: #22c55e33; color: #22c55e; }
+    .fact .badge.fail { background: #ef444433; color: #ef4444; }
+    .summary { text-align: center; padding: 1.5rem; border-radius: 12px; margin-top: 1.5rem; font-size: 1.25rem; font-weight: bold; }
+    .summary.pass { background: #0a2e1a; color: #22c55e; }
+    .summary.fail { background: #2e0a0a; color: #ef4444; }
+    #results { display: none; }
+    .loading { text-align: center; padding: 2rem; color: #888; }
+  </style>
+</head>
+<body>
+  <h1>Verified Facts Verifier</h1>
+  <p class="subtitle">Paste a URL to verified-facts.json to verify all signatures</p>
+
+  <div class="input-group">
+    <input type="url" id="url" value="https://appstar.com.ru/.well-known/verified-facts.json" placeholder="https://example.com/.well-known/verified-facts.json">
+    <button id="verify" onclick="doVerify()">Verify</button>
+  </div>
+
+  <div id="loading" class="loading" style="display:none">Fetching and verifying...</div>
+  <div id="results"></div>
+
+  <!-- noble-ed25519 for browser Ed25519 support -->
+  <script type="module">
+    import { verify } from 'https://esm.sh/@noble/ed25519@2.1.0';
+    window.nobleVerify = verify;
+  </script>
+
+  <script type="module">
+    window.doVerify = async function() {
+      const url = document.getElementById('url').value;
+      const btn = document.getElementById('verify');
+      const loading = document.getElementById('loading');
+      const results = document.getElementById('results');
+
+      btn.disabled = true;
+      loading.style.display = 'block';
+      results.style.display = 'none';
+      results.innerHTML = '';
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        // Entity card
+        results.innerHTML += `
+          <div class="entity">
+            <h2>${esc(data.entity.name)}</h2>
+            <div class="meta">
+              Domain: ${esc(data.entity.domain)} |
+              Generated: ${new Date(data.generated).toLocaleDateString()} |
+              Expires: ${new Date(data.expires).toLocaleDateString()} |
+              Facts: ${data.facts.length}
+            </div>
+          </div>
+        `;
+
+        // Verify each fact
+        const pubKeyBytes = base64ToBytes(data.publicKey.value);
+        let passed = 0;
+
+        for (const fact of data.facts) {
+          const claimBytes = new TextEncoder().encode(fact.claim);
+          const hashBuffer = new Uint8Array(await crypto.subtle.digest('SHA-256', claimBytes));
+          const sigBytes = base64ToBytes(fact.signature);
+
+          let valid = false;
+          try {
+            valid = await window.nobleVerify(sigBytes, hashBuffer, pubKeyBytes);
+          } catch (e) {
+            valid = false;
+          }
+
+          if (valid) passed++;
+
+          results.innerHTML += `
+            <div class="fact ${valid ? 'valid' : 'invalid'}">
+              <span class="id">${esc(fact.id)} [${esc(fact.category)}]</span>
+              <span class="badge ${valid ? 'ok' : 'fail'}">${valid ? 'VERIFIED' : 'FAILED'}</span>
+              <div class="claim">${esc(fact.claim)}</div>
+            </div>
+          `;
+        }
+
+        const allPassed = passed === data.facts.length;
+        results.innerHTML += `
+          <div class="summary ${allPassed ? 'pass' : 'fail'}">
+            ${allPassed ? '✓' : '✗'} ${passed}/${data.facts.length} facts verified
+          </div>
+        `;
+
+        results.style.display = 'block';
+      } catch (err) {
+        results.innerHTML = `<div class="summary fail">Error: ${esc(err.message)}</div>`;
+        results.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        loading.style.display = 'none';
+      }
+    }
+
+    function base64ToBytes(b64) {
+      return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    }
+
+    function esc(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+  </script>
+</body>
+</html>
